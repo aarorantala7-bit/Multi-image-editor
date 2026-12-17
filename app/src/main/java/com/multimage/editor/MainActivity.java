@@ -36,10 +36,10 @@ public class MainActivity extends Activity {
  void show(int p){
   if(query!=null&&page==0)prompt=query.getText().toString();query=null;page=p;
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(10),dp(12),dp(8));root.setBackgroundColor(0xff151626);
-  TextView title=label("Multi-Image Editor  •  v0.2");title.setTextSize(22);root.addView(title);
-  LinearLayout nav=new LinearLayout(this);root.addView(nav);tab(nav,"Editor",0);tab(nav,"Library",1);tab(nav,"Poses",2);
+  TextView title=label("Multi-Image Editor  •  v0.3 preview");title.setTextSize(22);root.addView(title);
+  LinearLayout nav=new LinearLayout(this);root.addView(nav);tab(nav,"Editor",0);tab(nav,"Library",1);tab(nav,"Poses",2);tab(nav,"Generate",3);
   ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));body=new LinearLayout(this);body.setOrientation(1);scroll.addView(body);setContentView(root);
-  if(p==0)editor();if(p==1)libraryPage();if(p==2)posePage();
+  if(p==0)editor();if(p==1)libraryPage();if(p==2)posePage();if(p==3)generationPage();
  }
  void picker(int request){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,request);}
  @Override protected void onActivityResult(int request,int status,Intent data){
@@ -53,6 +53,30 @@ public class MainActivity extends Activity {
  Uri libUri(Entry e){return Uri.fromFile(new File(getFilesDir(),e.id+".jpg"));}
  void save(){try{JSONArray a=new JSONArray();for(Entry e:library){JSONObject j=new JSONObject();j.put("id",e.id);j.put("tag",e.tag);a.put(j);}getPreferences(0).edit().putString("library",a.toString()).apply();}catch(Exception ignored){}}
  void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString("library","[]"));for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);String id=j.getString("id");if(new File(getFilesDir(),id+".jpg").isFile())library.add(new Entry(id,j.getString("tag")));}}catch(Exception ignored){}}
+
+ void generationPage(){
+  body.addView(label("OFFLINE GENERATION • Setup preview"));
+  body.addView(label("Model target: MediaPipe / mobile diffusion. This preview saves generation requests but cannot generate images yet."));
+  android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+  android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
+  double ram=mem.totalMem/1073741824.0, free=getFilesDir().getUsableSpace()/1073741824.0;
+  body.addView(label(String.format(java.util.Locale.US,"Device RAM: %.1f GiB  •  Free storage: %.1f GiB",ram,free)));
+  body.addView(label(ram>=7.0?"Memory: suitable for initial compatibility testing; actual model performance not verified.":"Memory: below the recommended 8 GB device class. Generation may be slow or unavailable."));
+  body.addView(label("Model pack: not installed or validated"));
+  body.addView(label("Local prompt and image safety checks: not yet validated"));
+  android.content.SharedPreferences prefs=getPreferences(0);
+  EditText description=new EditText(this);description.setHint("Describe a new image, environment or art style");description.setMinLines(3);description.setGravity(Gravity.TOP|Gravity.START);description.setText(prefs.getString("generation_draft",""));body.addView(description);
+  EditText seed=new EditText(this);seed.setHint("Seed (0 to 2147483647)");seed.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);seed.setText(prefs.getString("generation_seed","42"));body.addView(seed);
+  TextView count=label("Diffusion steps: "+prefs.getInt("generation_steps",20));body.addView(count);
+  SeekBar steps=new SeekBar(this);steps.setMax(36);steps.setProgress(Math.max(0,Math.min(36,prefs.getInt("generation_steps",20)-4)));body.addView(steps);
+  steps.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int progress,boolean user){count.setText("Diffusion steps: "+(progress+4));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+  btn(body,"Save generation draft",()->{
+   String draft=description.getText().toString().trim();if(draft.isEmpty()||draft.length()>2000){toast("Enter a description between 1 and 2000 characters");return;}
+   try{int n=Integer.parseInt(seed.getText().toString());if(n<0)throw new NumberFormatException();prefs.edit().putString("generation_draft",draft).putString("generation_seed",String.valueOf(n)).putInt("generation_steps",steps.getProgress()+4).apply();toast("Saved locally; no generation performed");}catch(NumberFormatException e){toast("Enter a valid seed");}
+  });
+  Button disabled=new Button(this);disabled.setText("Generate • engine unavailable");disabled.setEnabled(false);body.addView(disabled);
+  body.addView(label("Future releases require an approved model pack and working offline safety checks before enabling generation. Image-to-image editing and pose/reference conditioning are separate integration milestones."));
+ }
  void editor(){
   body.addView(label("OFFLINE EDITOR • Local AI portrait segmentation + prompt commands"));
   btn(body,"Import main + reference images ("+inputs.size()+"/12)",()->picker(PICK));

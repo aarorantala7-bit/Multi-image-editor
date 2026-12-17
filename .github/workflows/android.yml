@@ -36,4 +36,7 @@ jobs:
           if ! gh release view android-preview >/dev/null 2>&1; then
             gh release create android-preview --target "$GITHUB_SHA" --title 'Android preview' --notes 'Latest Android debug build for testing.' --prerelease
           fi
+          version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          test -n "$version"
           gh release upload android-preview MultiImageEditor.apk --clobber
+          gh release edit android-preview --title "Android preview $version" --notes "APK version: $version; source commit: $GITHUB_SHA. Debug build for testing."

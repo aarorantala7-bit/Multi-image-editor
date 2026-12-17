@@ -1,5 +1,7 @@
-# Multi-Image Editor — 0.2.0
+# Multi-Image Editor — 0.3.0-preview
 Offline native Android editor, Android 8+. Version 0.2 adds a bundled ML Kit portrait segmentation model and a fixed set of prompt commands. No server, API key, or model download is needed at runtime. Local gallery files can be processed in airplane mode. Supports background removal, background blur, replacement with image 2, color adjustments, and rotation/flip. Use the supported commands dialog. The segmentation model is designed for people and can misidentify edges or fail on illustrations. No arbitrary text-to-image generation, identity/pose transfer, or neural training yet. Existing compositing, private tagged reference collection, and pose studio remain available. Use images you have permission to edit.
+
+The Generate tab is a setup preview: local prompt drafts, seed, step settings, RAM and storage information. No diffusion generation is enabled yet. See [engine decision](docs/generative-engine.md).
 
 ## APK
 [Direct Android preview APK](https://github.com/aarorantala7-bit/Multi-image-editor/releases/download/android-preview/MultiImageEditor.apk). CI verifies APK signature and replaces one rolling preview release asset. No Actions artifact upload. Debug signing keys can differ between CI builds; uninstalling an older build may remove local library data, so back up before uninstalling. Local build: Gradle 8.9, JDK 17, Android SDK 35, gradle :app:assembleDebug.
