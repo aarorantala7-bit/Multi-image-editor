@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'com.multimage.editor'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'com.multimage.editor'
+  minSdk 26
+  targetSdk 34
+  versionCode 1
+  versionName '0.1.0'
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ sourceSets { main { res.srcDir(layout.buildDirectory.dir('generated/icon').get().asFile) } }
+}
+tasks.register('decodeLauncher') {
+ inputs.file('icon.b64')
+ outputs.file(layout.buildDirectory.file('generated/icon/drawable-nodpi/launcher.jpg'))
+ doLast {
+  def f = layout.buildDirectory.file('generated/icon/drawable-nodpi/launcher.jpg').get().asFile
+  f.parentFile.mkdirs()
+  f.bytes = java.util.Base64.decoder.decode(file('icon.b64').text.trim())
+ }
+}
+tasks.named('preBuild').configure { dependsOn('decodeLauncher') }
