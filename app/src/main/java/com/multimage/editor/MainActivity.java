@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
  final ArrayList<Actor> actors=new ArrayList<>();
  final Random random=new Random();
  LinearLayout body; ImageView preview; EditText query;
- Bitmap result; int mode=0, angle=0, nextId=1; boolean overlay=false;
+ Bitmap result; boolean editing=false; int mode=0, angle=0, nextId=1; boolean overlay=false;
  String prompt=""; int page=0;
  static class Entry { String id,tag; Entry(String a,String b){id=a;tag=b;} }
  static class Actor {
@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
  void show(int p){
   if(query!=null&&page==0)prompt=query.getText().toString();query=null;page=p;
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(10),dp(12),dp(8));root.setBackgroundColor(0xff151626);
-  TextView title=label("Multi-Image Editor  •  v0.1");title.setTextSize(22);root.addView(title);
+  TextView title=label("Multi-Image Editor  •  v0.2");title.setTextSize(22);root.addView(title);
   LinearLayout nav=new LinearLayout(this);root.addView(nav);tab(nav,"Editor",0);tab(nav,"Library",1);tab(nav,"Poses",2);
   ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));body=new LinearLayout(this);body.setOrientation(1);scroll.addView(body);setContentView(root);
   if(p==0)editor();if(p==1)libraryPage();if(p==2)posePage();
@@ -54,16 +54,43 @@ public class MainActivity extends Activity {
  void save(){try{JSONArray a=new JSONArray();for(Entry e:library){JSONObject j=new JSONObject();j.put("id",e.id);j.put("tag",e.tag);a.put(j);}getPreferences(0).edit().putString("library",a.toString()).apply();}catch(Exception ignored){}}
  void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString("library","[]"));for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);String id=j.getString("id");if(new File(getFilesDir(),id+".jpg").isFile())library.add(new Entry(id,j.getString("tag")));}}catch(Exception ignored){}}
  void editor(){
-  body.addView(label("OFFLINE COMPOSITE  •  AI generation not connected"));
+  body.addView(label("OFFLINE EDITOR • Local AI portrait segmentation + prompt commands"));
   btn(body,"Import main + reference images ("+inputs.size()+"/12)",()->picker(PICK));
   for(int i=0;i<inputs.size();i++){final int k=i;LinearLayout r=row();ImageView thumb=new ImageView(this);thumb.setImageBitmap(read(inputs.get(i),160));thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);r.addView(thumb,new LinearLayout.LayoutParams(dp(54),dp(54)));TextView l=label(i==0?"Main image":"Reference "+(i+1));r.addView(l,new LinearLayout.LayoutParams(0,-2,1));Button remove=new Button(this);remove.setText("Remove");remove.setOnClickListener(v->{inputs.remove(k);show(0);});r.addView(remove);}
-  query=new EditText(this);query.setHint("Reference tags / project notes");query.setText(prompt);body.addView(query);
+  query=new EditText(this);query.setHint("Try: remove background, blur background, grayscale");query.setText(prompt);body.addView(query);
   Spinner source=spinner(new String[]{"Imported images only","Imported + matching library","Matching library only"},mode);body.addView(source);source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,View v,int pos,long id){mode=pos;}public void onNothingSelected(AdapterView<?> a){}});
   Switch layer=new Switch(this);layer.setText("Overlay instead of grid");layer.setChecked(overlay);layer.setOnCheckedChangeListener((v,c)->overlay=c);body.addView(layer);
   btn(body,"Rotate main 90°",()->{angle=(angle+90)%360;toast("Rotation "+angle+"°");});
+  btn(body,"Edit by prompt (offline)",()->editPrompt());
+  btn(body,"Supported commands",()->new AlertDialog.Builder(this).setTitle("Offline prompt commands").setMessage(OfflineEditor.HELP).setPositiveButton("OK",null).show());
   btn(body,"Compose preview",()->compose());
   preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);if(result!=null)preview.setImageBitmap(result);body.addView(preview,new LinearLayout.LayoutParams(-1,dp(320)));
-  btn(body,"Export PNG",()->{if(result==null){toast("Compose or render a pose first");return;}Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/png");i.putExtra(Intent.EXTRA_TITLE,"MultiImageEditor.png");startActivityForResult(i,EXPORT);});
+  btn(body,"Export PNG",()->{if(result==null){toast("Edit, compose or render a pose first");return;}Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/png");i.putExtra(Intent.EXTRA_TITLE,"MultiImageEditor.png");startActivityForResult(i,EXPORT);});
+ }
+ void editPrompt(){
+  if(editing){toast("An edit is already running");return;}
+  if(inputs.isEmpty()){toast("Import a main image first");return;}
+  String command=query.getText().toString().trim();prompt=command;
+  OfflineEditor.Op op=OfflineEditor.parse(command);
+  if(op==null){toast("Unsupported prompt. See Supported commands.");return;}
+  Uri source=inputs.get(0);Uri reference=null;
+  if(op==OfflineEditor.Op.REPLACE){
+   if(inputs.size()>1)reference=inputs.get(1);
+   if(reference==null){toast("Import a background as image 2");return;}
+  }
+  final Uri ref=reference;
+  editing=true;toast("Processing locally...");
+  new Thread(()->{
+   Bitmap output=null,original=null,background=null;String error=null;
+   try{
+    original=read(source,1024);if(original==null)throw new IOException("Cannot read main image");
+    if(ref!=null){background=read(ref,1024);if(background==null)throw new IOException("Cannot read image 2");}
+    output=OfflineEditor.apply(original,background,op);
+   }catch(Exception e){error=e.getMessage()==null?"Offline edit failed":e.getMessage();}
+   finally{if(original!=null&&original!=output)original.recycle();if(background!=null&&background!=output)background.recycle();}
+   final Bitmap finished=output;final String message=error;
+   runOnUiThread(()->{editing=false;if(isFinishing()||isDestroyed()){if(finished!=null)finished.recycle();return;}if(finished==null){toast(message==null?"Offline edit failed":message);return;}result=finished;if(page==0&&preview!=null)preview.setImageBitmap(result);toast("Offline edit complete");});
+  }).start();
  }
  Spinner spinner(String[] values,int index){Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);s.setSelection(Math.max(0,Math.min(index,values.length-1)));return s;}
  void compose(){
